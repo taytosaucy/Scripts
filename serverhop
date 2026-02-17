@@ -1,0 +1,806 @@
+-- === SERVER HOP GUI by Assistant ===
+-- Полный скрипт с GUI, настройками и сохранением
+
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer
+local placeId = game.PlaceId
+
+-- ========================
+-- СИСТЕМА СОХРАНЕНИЯ
+-- ========================
+local SAVE_FILE = "ServerHopSettings.json"
+
+local defaultSettings = {
+    ServerSize = "Small",        -- "Small", "Medium", "Large"
+    MinPlayers = 1,
+    MaxPlayers = 5,
+    AutoHopOnFull = false,
+    AutoHopDelay = 30,
+    AvoidSameServer = true,
+    HopDelay = 3,
+}
+
+local Settings = {}
+
+local function saveSettings()
+    local success, err = pcall(function()
+        writefile(SAVE_FILE, HttpService:JSONEncode(Settings))
+    end)
+    if not success then
+        warn("Не удалось сохранить настройки: " .. tostring(err))
+    end
+end
+
+local function loadSettings()
+    local success, data = pcall(function()
+        if isfile(SAVE_FILE) then
+            return HttpService:JSONDecode(readfile(SAVE_FILE))
+        end
+        return nil
+    end)
+    if success and data then
+        for k, v in pairs(defaultSettings) do
+            if data[k] == nil then
+                data[k] = v
+            end
+        end
+        Settings = data
+    else
+        Settings = defaultSettings
+        saveSettings()
+    end
+end
+
+loadSettings()
+
+-- ========================
+-- GUI СОЗДАНИЕ
+-- ========================
+
+-- Удалить старый GUI если есть
+if CoreGui:FindFirstChild("ServerHopGui") then
+    CoreGui:FindFirstChild("ServerHopGui"):Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ServerHopGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = CoreGui
+
+-- Основной фрейм
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 420, 0, 520)
+MainFrame.Position = UDim2.new(0.5, -210, 0.5, -260)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+MainFrame.Active = true
+MainFrame.Draggable = true
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = MainFrame
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(100, 100, 255)
+stroke.Thickness = 2
+stroke.Parent = MainFrame
+
+-- Заголовок
+local TitleBar = Instance.new("Frame")
+TitleBar.Size = UDim2.new(1, 0, 0, 45)
+TitleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+TitleBar.BorderSizePixel = 0
+TitleBar.Parent = MainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 12)
+titleCorner.Parent = TitleBar
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -50, 1, 0)
+TitleLabel.Position = UDim2.new(0, 15, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "🌐 Server Hop"
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 20
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TitleBar
+
+-- Кнопка закрытия
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 35, 0, 35)
+CloseBtn.Position = UDim2.new(1, -40, 0, 5)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.TextSize = 16
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.BorderSizePixel = 0
+CloseBtn.Parent = TitleBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 8)
+closeCorner.Parent = CloseBtn
+
+-- Контент фрейм с прокруткой
+local ContentFrame = Instance.new("ScrollingFrame")
+ContentFrame.Size = UDim2.new(1, -20, 1, -55)
+ContentFrame.Position = UDim2.new(0, 10, 0, 50)
+ContentFrame.BackgroundTransparency = 1
+ContentFrame.ScrollBarThickness = 4
+ContentFrame.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 255)
+ContentFrame.CanvasSize = UDim2.new(0, 0, 0, 600)
+ContentFrame.Parent = MainFrame
+
+local layout = Instance.new("UIListLayout")
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Padding = UDim.new(0, 8)
+layout.Parent = ContentFrame
+
+-- ========================
+-- UI КОМПОНЕНТЫ
+-- ========================
+
+local function createSection(name, order)
+    local section = Instance.new("Frame")
+    section.Size = UDim2.new(1, 0, 0, 35)
+    section.BackgroundColor3 = Color3.fromRGB(45, 45, 65)
+    section.BorderSizePixel = 0
+    section.LayoutOrder = order
+    section.Parent = ContentFrame
+
+    local sCorner = Instance.new("UICorner")
+    sCorner.CornerRadius = UDim.new(0, 8)
+    sCorner.Parent = section
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = "━━ " .. name .. " ━━"
+    label.TextColor3 = Color3.fromRGB(150, 150, 255)
+    label.TextSize = 14
+    label.Font = Enum.Font.GothamBold
+    label.Parent = section
+
+    return section
+end
+
+local function createToggle(text, default, order, callback)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 40)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order
+    frame.Parent = ContentFrame
+
+    local fCorner = Instance.new("UICorner")
+    fCorner.CornerRadius = UDim.new(0, 8)
+    fCorner.Parent = frame
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.7, 0, 1, 0)
+    label.Position = UDim2.new(0, 10, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(220, 220, 220)
+    label.TextSize = 14
+    label.Font = Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+
+    local toggleBtn = Instance.new("TextButton")
+    toggleBtn.Size = UDim2.new(0, 60, 0, 28)
+    toggleBtn.Position = UDim2.new(1, -70, 0.5, -14)
+    toggleBtn.BorderSizePixel = 0
+    toggleBtn.TextSize = 12
+    toggleBtn.Font = Enum.Font.GothamBold
+    toggleBtn.Parent = frame
+
+    local tCorner = Instance.new("UICorner")
+    tCorner.CornerRadius = UDim.new(0, 6)
+    tCorner.Parent = toggleBtn
+
+    local enabled = default
+
+    local function updateVisual()
+        if enabled then
+            toggleBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
+            toggleBtn.Text = "ВКЛ"
+            toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            toggleBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+            toggleBtn.Text = "ВЫКЛ"
+            toggleBtn.TextColor3 = Color3.fromRGB(180, 180, 180)
+        end
+    end
+
+    updateVisual()
+
+    toggleBtn.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        updateVisual()
+        if callback then callback(enabled) end
+    end)
+
+    return toggleBtn
+end
+
+local function createSlider(text, min, max, default, order, callback)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 55)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order
+    frame.Parent = ContentFrame
+
+    local fCorner = Instance.new("UICorner")
+    fCorner.CornerRadius = UDim.new(0, 8)
+    fCorner.Parent = frame
+
+    local valueLabel = Instance.new("TextLabel")
+    valueLabel.Size = UDim2.new(0, 50, 0, 20)
+    valueLabel.Position = UDim2.new(1, -60, 0, 5)
+    valueLabel.BackgroundTransparency = 1
+    valueLabel.Text = tostring(default)
+    valueLabel.TextColor3 = Color3.fromRGB(100, 200, 255)
+    valueLabel.TextSize = 14
+    valueLabel.Font = Enum.Font.GothamBold
+    valueLabel.Parent = frame
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.7, 0, 0, 20)
+    label.Position = UDim2.new(0, 10, 0, 5)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(220, 220, 220)
+    label.TextSize = 13
+    label.Font = Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+
+    local sliderBg = Instance.new("Frame")
+    sliderBg.Size = UDim2.new(1, -20, 0, 12)
+    sliderBg.Position = UDim2.new(0, 10, 0, 32)
+    sliderBg.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
+    sliderBg.BorderSizePixel = 0
+    sliderBg.Parent = frame
+
+    local sBgCorner = Instance.new("UICorner")
+    sBgCorner.CornerRadius = UDim.new(0, 6)
+    sBgCorner.Parent = sliderBg
+
+    local sliderFill = Instance.new("Frame")
+    sliderFill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    sliderFill.BackgroundColor3 = Color3.fromRGB(100, 100, 255)
+    sliderFill.BorderSizePixel = 0
+    sliderFill.Parent = sliderBg
+
+    local sFillCorner = Instance.new("UICorner")
+    sFillCorner.CornerRadius = UDim.new(0, 6)
+    sFillCorner.Parent = sliderFill
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 18, 0, 18)
+    knob.Position = UDim2.new((default - min) / (max - min), -9, 0.5, -9)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 2
+    knob.Parent = sliderBg
+
+    local kCorner = Instance.new("UICorner")
+    kCorner.CornerRadius = UDim.new(1, 0)
+    kCorner.Parent = knob
+
+    local dragging = false
+    local currentValue = default
+
+    local inputBtn = Instance.new("TextButton")
+    inputBtn.Size = UDim2.new(1, 0, 1, 0)
+    inputBtn.BackgroundTransparency = 1
+    inputBtn.Text = ""
+    inputBtn.Parent = sliderBg
+
+    inputBtn.MouseButton1Down:Connect(function()
+        dragging = true
+    end)
+
+    game:GetService("UserInputService").InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+
+    game:GetService("UserInputService").InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local absPos = sliderBg.AbsolutePosition.X
+            local absSize = sliderBg.AbsoluteSize.X
+            local mouseX = input.Position.X
+            local relative = math.clamp((mouseX - absPos) / absSize, 0, 1)
+            currentValue = math.floor(min + (max - min) * relative)
+            sliderFill.Size = UDim2.new(relative, 0, 1, 0)
+            knob.Position = UDim2.new(relative, -9, 0.5, -9)
+            valueLabel.Text = tostring(currentValue)
+            if callback then callback(currentValue) end
+        end
+    end)
+
+    return frame
+end
+
+local function createDropdown(text, options, default, order, callback)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 40)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order
+    frame.ClipsDescendants = false
+    frame.Parent = ContentFrame
+
+    local fCorner = Instance.new("UICorner")
+    fCorner.CornerRadius = UDim.new(0, 8)
+    fCorner.Parent = frame
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.5, 0, 1, 0)
+    label.Position = UDim2.new(0, 10, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(220, 220, 220)
+    label.TextSize = 14
+    label.Font = Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+
+    local dropBtn = Instance.new("TextButton")
+    dropBtn.Size = UDim2.new(0, 140, 0, 30)
+    dropBtn.Position = UDim2.new(1, -150, 0.5, -15)
+    dropBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 90)
+    dropBtn.Text = default .. " ▼"
+    dropBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    dropBtn.TextSize = 13
+    dropBtn.Font = Enum.Font.GothamBold
+    dropBtn.BorderSizePixel = 0
+    dropBtn.ZIndex = 5
+    dropBtn.Parent = frame
+
+    local dCorner = Instance.new("UICorner")
+    dCorner.CornerRadius = UDim.new(0, 6)
+    dCorner.Parent = dropBtn
+
+    local dropList = Instance.new("Frame")
+    dropList.Size = UDim2.new(0, 140, 0, #options * 30)
+    dropList.Position = UDim2.new(1, -150, 1, 2)
+    dropList.BackgroundColor3 = Color3.fromRGB(45, 45, 65)
+    dropList.BorderSizePixel = 0
+    dropList.Visible = false
+    dropList.ZIndex = 10
+    dropList.Parent = frame
+
+    local dlCorner = Instance.new("UICorner")
+    dlCorner.CornerRadius = UDim.new(0, 6)
+    dlCorner.Parent = dropList
+
+    local isOpen = false
+
+    for i, option in ipairs(options) do
+        local optBtn = Instance.new("TextButton")
+        optBtn.Size = UDim2.new(1, 0, 0, 30)
+        optBtn.Position = UDim2.new(0, 0, 0, (i - 1) * 30)
+        optBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 70)
+        optBtn.BackgroundTransparency = 0.3
+        optBtn.Text = option
+        optBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+        optBtn.TextSize = 13
+        optBtn.Font = Enum.Font.Gotham
+        optBtn.BorderSizePixel = 0
+        optBtn.ZIndex = 11
+        optBtn.Parent = dropList
+
+        local oCorner = Instance.new("UICorner")
+        oCorner.CornerRadius = UDim.new(0, 4)
+        oCorner.Parent = optBtn
+
+        optBtn.MouseButton1Click:Connect(function()
+            dropBtn.Text = option .. " ▼"
+            dropList.Visible = false
+            isOpen = false
+            if callback then callback(option) end
+        end)
+
+        optBtn.MouseEnter:Connect(function()
+            optBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 120)
+        end)
+        optBtn.MouseLeave:Connect(function()
+            optBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 70)
+        end)
+    end
+
+    dropBtn.MouseButton1Click:Connect(function()
+        isOpen = not isOpen
+        dropList.Visible = isOpen
+    end)
+
+    return frame
+end
+
+local function createButton(text, color, order, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 45)
+    btn.BackgroundColor3 = color
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 16
+    btn.Font = Enum.Font.GothamBold
+    btn.BorderSizePixel = 0
+    btn.LayoutOrder = order
+    btn.Parent = ContentFrame
+
+    local bCorner = Instance.new("UICorner")
+    bCorner.CornerRadius = UDim.new(0, 8)
+    bCorner.Parent = btn
+
+    btn.MouseEnter:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(
+            math.min(color.R * 255 + 30, 255),
+            math.min(color.G * 255 + 30, 255),
+            math.min(color.B * 255 + 30, 255)
+        )
+    end)
+    btn.MouseLeave:Connect(function()
+        btn.BackgroundColor3 = color
+    end)
+
+    btn.MouseButton1Click:Connect(function()
+        if callback then callback() end
+    end)
+
+    return btn
+end
+
+local function createStatus(order)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 60)
+    frame.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order
+    frame.Parent = ContentFrame
+
+    local sCorner = Instance.new("UICorner")
+    sCorner.CornerRadius = UDim.new(0, 8)
+    sCorner.Parent = frame
+
+    local statusLabel = Instance.new("TextLabel")
+    statusLabel.Size = UDim2.new(1, -10, 1, 0)
+    statusLabel.Position = UDim2.new(0, 5, 0, 0)
+    statusLabel.BackgroundTransparency = 1
+    statusLabel.Text = "⏳ Готов к хопу"
+    statusLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+    statusLabel.TextSize = 13
+    statusLabel.Font = Enum.Font.Gotham
+    statusLabel.TextWrapped = true
+    statusLabel.Parent = frame
+
+    return statusLabel
+end
+
+-- ========================
+-- СОЗДАНИЕ ЭЛЕМЕНТОВ GUI
+-- ========================
+
+createSection("🎯 Размер сервера", 1)
+
+createDropdown("Тип сервера", {"Small", "Medium", "Large", "Any"}, Settings.ServerSize, 2, function(val)
+    Settings.ServerSize = val
+    if val == "Small" then
+        Settings.MinPlayers = 1
+        Settings.MaxPlayers = 5
+    elseif val == "Medium" then
+        Settings.MinPlayers = 5
+        Settings.MaxPlayers = 15
+    elseif val == "Large" then
+        Settings.MinPlayers = 15
+        Settings.MaxPlayers = 50
+    elseif val == "Any" then
+        Settings.MinPlayers = 1
+        Settings.MaxPlayers = 50
+    end
+    saveSettings()
+end)
+
+createSection("⚙️ Настройки", 3)
+
+createSlider("Мин. игроков", 0, 50, Settings.MinPlayers, 4, function(val)
+    Settings.MinPlayers = val
+    saveSettings()
+end)
+
+createSlider("Макс. игроков", 1, 50, Settings.MaxPlayers, 5, function(val)
+    Settings.MaxPlayers = val
+    saveSettings()
+end)
+
+createSlider("Задержка хопа (сек)", 1, 30, Settings.HopDelay, 6, function(val)
+    Settings.HopDelay = val
+    saveSettings()
+end)
+
+createSlider("Авто-хоп задержка (сек)", 10, 300, Settings.AutoHopDelay, 7, function(val)
+    Settings.AutoHopDelay = val
+    saveSettings()
+end)
+
+createToggle("Избегать текущий сервер", Settings.AvoidSameServer, 8, function(val)
+    Settings.AvoidSameServer = val
+    saveSettings()
+end)
+
+createToggle("Авто-хоп если сервер полный", Settings.AutoHopOnFull, 9, function(val)
+    Settings.AutoHopOnFull = val
+    saveSettings()
+end)
+
+createSection("🚀 Действия", 10)
+
+local statusLabel = createStatus(14)
+
+-- ========================
+-- ЛОГИКА SERVER HOP
+-- ========================
+
+local isHopping = false
+
+local function updateStatus(text, color)
+    statusLabel.Text = text
+    statusLabel.TextColor3 = color or Color3.fromRGB(180, 180, 180)
+end
+
+local function getServers()
+    local servers = {}
+    local cursor = ""
+    local attempts = 0
+
+    repeat
+        attempts = attempts + 1
+        local url = string.format(
+            "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100%s",
+            placeId,
+            cursor ~= "" and ("&cursor=" .. cursor) or ""
+        )
+
+        local success, result = pcall(function()
+            return HttpService:JSONDecode(game:HttpGet(url))
+        end)
+
+        if success and result and result.data then
+            for _, server in ipairs(result.data) do
+                table.insert(servers, server)
+            end
+            cursor = result.nextPageCursor or ""
+        else
+            updateStatus("❌ Ошибка получения серверов", Color3.fromRGB(255, 80, 80))
+            break
+        end
+
+        task.wait(0.5)
+    until cursor == "" or attempts >= 5
+
+    return servers
+end
+
+local function filterServers(servers)
+    local filtered = {}
+    local currentServerId = game.JobId
+
+    for _, server in ipairs(servers) do
+        local playerCount = server.playing or 0
+        local maxPlayers = server.maxPlayers or 50
+        local serverId = server.id
+
+        local passFilter = true
+
+        -- Проверка количества игроков
+        if playerCount < Settings.MinPlayers or playerCount > Settings.MaxPlayers then
+            passFilter = false
+        end
+
+        -- Проверка - не полный ли сервер
+        if playerCount >= maxPlayers then
+            passFilter = false
+        end
+
+        -- Избегать текущий сервер
+        if Settings.AvoidSameServer and serverId == currentServerId then
+            passFilter = false
+        end
+
+        if passFilter then
+            table.insert(filtered, server)
+        end
+    end
+
+    -- Сортировка по размеру
+    if Settings.ServerSize == "Small" then
+        table.sort(filtered, function(a, b)
+            return (a.playing or 0) < (b.playing or 0)
+        end)
+    elseif Settings.ServerSize == "Large" then
+        table.sort(filtered, function(a, b)
+            return (a.playing or 0) > (b.playing or 0)
+        end)
+    end
+
+    return filtered
+end
+
+local function serverHop()
+    if isHopping then
+        updateStatus("⚠️ Уже ищем сервер...", Color3.fromRGB(255, 200, 50))
+        return
+    end
+
+    isHopping = true
+    updateStatus("🔍 Поиск серверов...", Color3.fromRGB(100, 200, 255))
+
+    task.spawn(function()
+        local servers = getServers()
+
+        if #servers == 0 then
+            updateStatus("❌ Серверы не найдены", Color3.fromRGB(255, 80, 80))
+            isHopping = false
+            return
+        end
+
+        updateStatus("📋 Найдено " .. #servers .. " серверов. Фильтрация...", Color3.fromRGB(100, 200, 255))
+        task.wait(1)
+
+        local filtered = filterServers(servers)
+
+        if #filtered == 0 then
+            updateStatus("❌ Нет серверов под фильтр (" .. Settings.ServerSize .. ", " .. Settings.MinPlayers .. "-" .. Settings.MaxPlayers .. " игроков)", Color3.fromRGB(255, 80, 80))
+            isHopping = false
+            return
+        end
+
+        local chosen = filtered[1]
+        local playerCount = chosen.playing or 0
+
+        updateStatus(
+            "✅ Найден сервер! Игроков: " .. playerCount .. "/" .. (chosen.maxPlayers or "?") ..
+            "\n⏳ Телепортация через " .. Settings.HopDelay .. " сек...",
+            Color3.fromRGB(50, 255, 100)
+        )
+
+        task.wait(Settings.HopDelay)
+
+        updateStatus("🚀 Телепортация...", Color3.fromRGB(255, 200, 50))
+
+        local success, err = pcall(function()
+            TeleportService:TeleportToPlaceInstance(placeId, chosen.id, player)
+        end)
+
+        if not success then
+            updateStatus("❌ Ошибка телепортации: " .. tostring(err), Color3.fromRGB(255, 80, 80))
+        end
+
+        isHopping = false
+    end)
+end
+
+local function randomHop()
+    if isHopping then return end
+
+    isHopping = true
+    updateStatus("🎲 Рандомный хоп...", Color3.fromRGB(200, 100, 255))
+
+    task.spawn(function()
+        local servers = getServers()
+        local filtered = filterServers(servers)
+
+        if #filtered == 0 then
+            updateStatus("❌ Нет подходящих серверов", Color3.fromRGB(255, 80, 80))
+            isHopping = false
+            return
+        end
+
+        local chosen = filtered[math.random(1, #filtered)]
+
+        updateStatus(
+            "🎲 Рандомный сервер! Игроков: " .. (chosen.playing or 0) ..
+            "\n⏳ Телепорт через " .. Settings.HopDelay .. " сек...",
+            Color3.fromRGB(50, 255, 100)
+        )
+
+        task.wait(Settings.HopDelay)
+
+        pcall(function()
+            TeleportService:TeleportToPlaceInstance(placeId, chosen.id, player)
+        end)
+
+        isHopping = false
+    end)
+end
+
+local autoHopEnabled = false
+local autoHopThread = nil
+
+local function toggleAutoHop()
+    autoHopEnabled = not autoHopEnabled
+
+    if autoHopEnabled then
+        updateStatus("🔄 Авто-хоп ВКЛЮЧЁН (каждые " .. Settings.AutoHopDelay .. " сек)", Color3.fromRGB(100, 255, 100))
+        autoHopThread = task.spawn(function()
+            while autoHopEnabled do
+                task.wait(Settings.AutoHopDelay)
+                if autoHopEnabled and not isHopping then
+                    serverHop()
+                end
+            end
+        end)
+    else
+        updateStatus("⏹️ Авто-хоп ВЫКЛЮЧЕН", Color3.fromRGB(255, 200, 50))
+    end
+end
+
+-- ========================
+-- КНОПКИ
+-- ========================
+
+createButton("🌐 Server Hop (лучший сервер)", Color3.fromRGB(60, 80, 200), 11, serverHop)
+createButton("🎲 Рандомный Hop", Color3.fromRGB(150, 60, 200), 12, randomHop)
+createButton("🔄 Авто-Hop ВКЛ/ВЫКЛ", Color3.fromRGB(200, 130, 30), 13, toggleAutoHop)
+
+-- ========================
+-- АВТО-ХОП ПРИ ПОЛНОМ СЕРВЕРЕ
+-- ========================
+
+task.spawn(function()
+    while task.wait(10) do
+        if Settings.AutoHopOnFull then
+            local maxPlayers = Players.MaxPlayers
+            local currentPlayers = #Players:GetPlayers()
+            if currentPlayers >= maxPlayers then
+                updateStatus("⚠️ Сервер полный! Авто-хоп...", Color3.fromRGB(255, 150, 50))
+                task.wait(3)
+                serverHop()
+            end
+        end
+    end
+end)
+
+-- ========================
+-- КНОПКА ЗАКРЫТИЯ / МИНИМИЗАЦИИ
+-- ========================
+
+local isVisible = true
+
+CloseBtn.MouseButton1Click:Connect(function()
+    isVisible = not isVisible
+    ContentFrame.Visible = isVisible
+    if isVisible then
+        MainFrame.Size = UDim2.new(0, 420, 0, 520)
+        CloseBtn.Text = "X"
+    else
+        MainFrame.Size = UDim2.new(0, 420, 0, 50)
+        CloseBtn.Text = "+"
+    end
+end)
+
+-- ========================
+-- ОБНОВЛЕНИЕ CANVAS SIZE
+-- ========================
+
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    ContentFrame.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 20)
+end)
+
+updateStatus("✅ Готов! Настройки: " .. Settings.ServerSize .. " | " .. Settings.MinPlayers .. "-" .. Settings.MaxPlayers .. " игроков", Color3.fromRGB(100, 255, 100))
+
+print("[Server Hop] GUI загружен успешно!")
